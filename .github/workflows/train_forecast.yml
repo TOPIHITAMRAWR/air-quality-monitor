@@ -1,0 +1,56 @@
+name: Train PM2.5 forecast
+
+on:
+  schedule:
+    - cron: "40 1 * * *"
+  workflow_dispatch:
+    inputs:
+      prophet:
+        description: "Sertakan Prophet jika tersedia"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: air-quality-db-writer
+  cancel-in-progress: false
+
+jobs:
+  train:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-ml.txt
+      - run: python -m pip install -r requirements-ml.txt
+      - name: Instal Prophet opsional
+        if: inputs.prophet
+        id: optional
+        continue-on-error: true
+        run: python -m pip install "prophet>=1.1.6"
+      - name: Uji dan latih per kota
+        env:
+          WITH_PROPHET: ${{ steps.optional.outcome == 'success' }}
+          OPENBLAS_NUM_THREADS: "1"
+        run: |
+          python -m unittest discover -s tests -p test_forecast.py -v
+          args=()
+          if [[ "$WITH_PROPHET" == "true" ]]; then args+=(--prophet); fi
+          python src/train_forecast.py "${args[@]}"
+      - name: Publikasikan JSON
+        if: github.ref_type == 'branch'
+        run: |
+          git add -- data/artifacts/*.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update PM2.5 forecasts"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push
