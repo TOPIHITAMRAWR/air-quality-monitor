@@ -1,205 +1,53 @@
-/* ===================================================================
-   Design Tokens — Dashboard Monitoring Kualitas Udara
-   Revisi 2: kurangi opacity background (anti-kusam), ukuran lebih
-   kompak, fix wrapping peta, sidebar icon-only.
-=================================================================== */
-
-:root {
-  --bg-primary: #150d06;
-  --glass-bg: rgba(255, 240, 225, 0.06);
-  --glass-border: rgba(255, 200, 150, 0.14);
-  --text-primary: #fdf6ee;
-  --text-secondary: #b3906f;
-  --status-good: #2ecc71;
-  --status-moderate: #f39c12;
-  --status-unhealthy: #e74c3c;
-  --accent: #e8823c;
-  --card-radius: 14px;
-}
-
-/* --- Sembunyikan chrome default Streamlit (task 7.1.4) --- */
-#MainMenu, footer, header { visibility: hidden; height: 0; }
-.block-container {
-  padding-top: 1rem;
-  padding-bottom: 1.5rem;
-  max-width: 100%;
-}
-
-/* --- Background: warna hangat sebagai AKSEN SUDUT, bukan wash rata.
-   Opacity jauh dikurangi (dulu 0.30-0.45, sekarang 0.10-0.18) supaya
-   tidak terlihat kusam/kotor — base tetap gelap pekat, warna cuma
-   memberi variasi untuk efek blur, bukan mendominasi. --- */
 .stApp {
-  background:
-    radial-gradient(circle at 12% 15%, rgba(232, 130, 60, 0.16), transparent 38%),
-    radial-gradient(circle at 88% 10%, rgba(120, 60, 25, 0.18), transparent 40%),
-    radial-gradient(circle at 78% 80%, rgba(200, 90, 30, 0.12), transparent 45%),
-    radial-gradient(circle at 20% 88%, rgba(90, 45, 20, 0.15), transparent 40%),
-    var(--bg-primary);
+  background: radial-gradient(ellipse at 8% 0%, var(--glow), transparent 47%),
+              radial-gradient(ellipse at 95% 80%, var(--glow), transparent 48%), var(--bg);
   background-attachment: fixed;
-  color: var(--text-primary);
-  transition: background 0.2s ease;
+  color: var(--ink);
 }
-
-/* --- Base glass card --- */
-.glass-card {
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--card-radius);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  padding: 14px 16px;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.2s ease;
+header[data-testid="stHeader"] {background: transparent;}
+.block-container {max-width: 1440px; padding-top: 3.5rem;}
+.stApp :is(h1,h2,h3,label,[role="radiogroup"]) {color: var(--ink);}
+.stApp h1 {font-size: clamp(1.6rem, 3vw, 2.3rem);}
+.stApp h3 {font-size: 1.18rem;}
+.stApp [data-testid="stCaptionContainer"] {color:var(--muted); opacity:1;}
+.note {color:var(--muted);}
+.stApp [data-testid="stAlert"] [role="alert"] {background:var(--glow); color:var(--ink);}
+.stApp :is(label, [data-testid="stExpander"] summary) p,
+.stApp [data-testid="stToolbar"] button {color:var(--ink);}
+@media (min-width: 641px) {
+  /* Tinggi label dan jarak di atas input Kota dan Riwayat. */
+  .stApp .st-key-light {margin-top:1.75rem;}
 }
-.glass-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+.stApp a {color:var(--accent);}
+[data-baseweb="select"] > div, .react-aria-ComboBox [role="group"], .stDownloadButton button {
+  color:var(--ink) !important; background:var(--glass) !important; border-color:var(--edge) !important;
 }
-
-/* --- FIX: container asli Streamlit (st.container(border=True)) dipakai
-   untuk membungkus peta (bug sebelumnya: trik div manual gagal nempel).
-   Styling ini membuat SEMUA st.container(border=True) tampil sebagai
-   glass card, konsisten dengan komponen lain. --- */
-div[data-testid="stVerticalBlockBorderWrapper"] {
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border) !important;
-  border-radius: var(--card-radius);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  padding: 8px;
+.stApp .react-aria-ComboBox :is(input,button) {color:var(--ink); background:transparent;}
+[data-baseweb="select"] svg {fill:var(--accent);}
+[data-baseweb="tab-highlight"], [data-baseweb="tab-border"] {display:none !important;}
+.stTabs [role="tab"] {color:var(--muted); padding:0 14px; border-radius:10px;}
+.stTabs [role="tab"][aria-selected="true"] {
+  color:var(--accent) !important; background:var(--glass); border-bottom:0 !important;
+  box-shadow:inset 0 -2px var(--edge);
 }
-
-/* --- Tipografi, ukuran dikecilkan (task: "terlalu besar") --- */
-.metric-value {
-  font-size: 30px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-primary);
-  line-height: 1.15;
-  margin: 2px 0 6px 0;
+.stTabs [role="tab"] .react-aria-SelectionIndicator {background:var(--accent); opacity:.55;}
+.stApp :is(.maplibregl-ctrl-attrib,.mapboxgl-ctrl-attrib) {
+  background:rgba(20,25,28,.86) !important;
+  color:#b9c3c8;
+  font-size:11px;
 }
-.metric-label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
+.stApp :is(.maplibregl-ctrl-attrib,.mapboxgl-ctrl-attrib) a {color:#ccd5d9;}
+.stApp :is(.maplibregl-ctrl-attrib-button,.mapboxgl-ctrl-attrib-button) {filter:invert(85%);}
+.grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:12px;}
+.tile, .insight {
+  padding:16px; border:1px solid var(--edge); border-radius:18px;
+  backdrop-filter:blur(16px); background:var(--glass); font-variant-numeric:tabular-nums;
 }
-
-/* Judul halaman (st.title) dikecilkan, dulu terlalu besar mendominasi layar */
-h1 { font-size: 26px !important; margin-bottom: 2px !important; }
-
-/* --- Badge status --- */
-.badge {
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #14100b;
-}
-.badge-good { background: var(--status-good); }
-.badge-moderate { background: var(--status-moderate); }
-.badge-unhealthy { background: var(--status-unhealthy); }
-
-/* --- Grid kartu ringkasan, gap dikecilkan --- */
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-/* --- Sidebar: icon-only (mengikuti referensi 1), bukan teks yang wrap jelek --- */
-section[data-testid="stSidebar"] {
-  background: rgba(21, 13, 6, 0.85);
-  border-right: 1px solid var(--glass-border);
-  min-width: 64px !important;
-  max-width: 64px !important;
-}
-section[data-testid="stSidebar"] .block-container {
-  padding: 16px 6px;
-}
-.nav-item.disabled {
-  display: flex;
-  justify-content: center;
-  padding: 10px 0;
-  margin-bottom: 4px;
-  border-radius: 10px;
-  opacity: 0.3;
-  font-size: 18px;
-}
-
-/* st.button di sidebar: icon-only, tanpa wrap teks (label = emoji saja,
-   tooltip lewat parameter help=) */
-section[data-testid="stSidebar"] button {
-  background: transparent !important;
-  border: none !important;
-  color: var(--text-secondary) !important;
-  font-size: 18px !important;
-  padding: 10px 0 !important;
-  border-radius: 10px !important;
-  width: 100%;
-}
-section[data-testid="stSidebar"] button:hover {
-  background: var(--glass-bg) !important;
-  color: var(--accent) !important;
-}
-section[data-testid="stSidebar"] button p {
-  font-size: 18px !important;
-}
-
-/* --- Toggle tema (task: kembalikan fitur dark/light yang hilang) --- */
-.theme-toggle-btn button {
-  border-radius: 999px !important;
-  border: 1px solid var(--glass-border) !important;
-  background: var(--glass-bg) !important;
-  padding: 4px 10px !important;
-}
-
-/* --- Live Conditions: tiap kota jadi satu glass card utuh (dulu bare chart) --- */
-.live-condition-card {
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--card-radius);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  padding: 10px 12px 2px 12px;
-}
-
-/* --- Scope styling st.tabs hanya di container tab prediksi --- */
-.forecast-tabs-scope div[data-testid="stTabs"] button {
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-.forecast-tabs-scope div[data-testid="stTabs"] button[aria-selected="true"] {
-  color: var(--accent);
-  border-bottom: 2px solid var(--accent);
-}
-
-/* --- Empty state, dikecilkan --- */
-.empty-state {
-  text-align: center;
-  padding: 20px 14px;
-  color: var(--text-secondary);
-}
-.empty-state .progress-track {
-  width: 100%;
-  height: 6px;
-  background: rgba(255,255,255,0.08);
-  border-radius: 999px;
-  overflow: hidden;
-  margin: 10px 0;
-}
-.empty-state .progress-fill {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 999px;
-}
-
-/* --- Selectbox & elemen input lain, sedikit di-dark-theme-kan --- */
-div[data-baseweb="select"] > div {
-  background: var(--glass-bg) !important;
-  border-color: var(--glass-border) !important;
-}
+.tile.focus {border-color:var(--accent);}
+.insight {margin-bottom:12px;}
+.row {display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;}
+.note {font-size:.8rem;}
+.tile strong {font-size:1.65rem; line-height:1.3;}
+.tile svg {display:block; margin:10px 0; width:100%; height:32px;}
+.badge {padding:3px 9px; border-radius:20px; font-size:.74rem; font-weight:700; color:var(--badge-ink,var(--bg));}
+.stale {color:var(--accent); font-weight:600;}

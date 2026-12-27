@@ -1,66 +1,40 @@
-"""
-components/map_view.py — peta sebaran AQI, basemap gelap (task 7.4).
-
-carto-darkmatter dipakai karena tidak butuh Mapbox token (tetap 100% gratis),
-sesuai catatan risiko section 4 baris ketiga.
-"""
-
 import pandas as pd
-import plotly.express as px
-import streamlit as st
+import plotly.graph_objects as go
 
-from utils.theme import get_aqi_badge
+from utils.data import POLLUTANTS, STALE_HOURS
+from utils.theme import CATEGORIES, COLORS, category, chart
 
 
-def render_map(latest_df: pd.DataFrame):
-    if latest_df.empty:
-        st.markdown(
-            '<div class="glass-card empty-state">'
-            '<div class="metric-label">Belum ada data untuk ditampilkan di peta</div>'
-            '</div>',
-            unsafe_allow_html=True,
-        )
-        return
+def marker_size(pm):
+    # Luas bertambah linear terhadap konsentrasi hingga 100 µg/m³.
+    value = min(100, max(0, pm)) if pd.notna(pm) else 0
+    return (8**2 + (28**2 - 8**2) * value / 100) ** 0.5
 
-    map_df = latest_df.copy()
-    map_df["kategori"] = map_df["aqi"].apply(lambda x: get_aqi_badge(x)[0])
-    # Warna konsisten dengan badge kartu ringkasan (Definition of Done #2)
-    color_map = {
-        "Baik": "#2ecc71",
-        "Sedang": "#2ecc71",
-        "Tidak Sehat bagi Sensitif": "#f39c12",
-        "Tidak Sehat": "#e74c3c",
-        "Sangat Tidak Sehat": "#e74c3c",
-        "N/A": "#888888",
-    }
 
-    fig = px.scatter_mapbox(
-        map_df,
-        lat="lat",
-        lon="lon",
-        color="kategori",
-        size="pm2_5",
-        hover_name="city",
-        hover_data={"aqi": True, "pm2_5": True, "lat": False, "lon": False},
-        color_discrete_map=color_map,
-        zoom=3.5,
-        height=320,
-    )
-    fig.update_layout(
-        mapbox_style="carto-darkmatter",
-        margin=dict(l=0, r=0, t=0, b=0),
-        paper_bgcolor="rgba(0,0,0,0)",
-        legend=dict(
-            bgcolor="rgba(0,0,0,0)",
-            font=dict(color="#c9a98a"),
-        ),
-    )
-
-    # FIX: sebelumnya pakai trik buka <div> di satu st.markdown lalu tutup
-    # di st.markdown lain, dengan st.plotly_chart di antaranya. Ternyata
-    # tidak konsisten (kadang chart dirender di luar div). st.container(
-    # border=True) adalah wadah SUNGGUHAN dari Streamlit, dijamin
-    # membungkus konten di dalamnya — styling-nya diatur lewat CSS
-    # selector [data-testid="stVerticalBlockBorderWrapper"] di style.css.
-    with st.container(border=True):
-        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+def render_map(latest, now):
+    modern = hasattr(go, "Scattermap")
+    scatter = go.Scattermap if modern else go.Scattermapbox
+    fig = go.Figure()
+    for row in latest.sort_values("pm2_5", ascending=False).itertuples():
+        key = category(row.aqi)
+        stale = " · Usang" if now - row.timestamp_utc > STALE_HOURS * 3600 else ""
+        details = [f"<b>{row.city}</b> · {CATEGORIES[key]}",
+                   f"{row.wib:%d/%m/%Y %H:%M} WIB{stale}",
+                   f"Lat {row.lat} · Lon {row.lon}",
+                   f"AQI {int(row.aqi)}" if pd.notna(row.aqi) else "AQI N/A"]
+        for column, label in POLLUTANTS.items():
+            value = getattr(row, column)
+            details.append(f"{label} {value:.2f} µg/m³" if pd.notna(value) else f"{label} N/A")
+        diameter = marker_size(row.pm2_5)
+        # Scattermap tidak menyediakan marker.line. Lingkaran dasar memberi tepi 1 px.
+        fig.add_trace(scatter(lon=[row.lon], lat=[row.lat], mode="markers", showlegend=False,
+                              marker=dict(size=diameter + 2, color=COLORS["bg"]), hoverinfo="skip"))
+        fig.add_trace(scatter(lon=[row.lon], lat=[row.lat], mode="markers", showlegend=False,
+                              marker=dict(size=diameter, color=COLORS[key], opacity=0.94),
+                              hovertemplate="<br>".join(details) + "<extra></extra>"))
+    for key in ("good", "moderate", "bad"):
+        fig.add_trace(scatter(lat=[None], lon=[None], mode="markers", name=CATEGORIES[key],
+                              marker=dict(size=12, color=COLORS[key])))
+    layout = dict(style="carto-darkmatter", center=dict(lat=-2.4, lon=118), zoom=3.1)
+    fig.update_layout(**{"map" if modern else "mapbox": layout})
+    chart(fig, 410)

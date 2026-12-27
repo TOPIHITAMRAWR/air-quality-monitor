@@ -1,96 +1,93 @@
-"""
-app.py — entry point dashboard redesign.
+"""Monitor kualitas udara Indonesia · M3."""
+import sqlite3
+import time
 
-Urutan pemanggilan mengikuti PRD section 7.1.1-7.1.5: set_page_config
-dulu, load_css() sebagai baris pertama setelahnya, baru render komponen.
-"""
-
+import pandas as pd
 import streamlit as st
 
-st.set_page_config(
-    page_title="Monitor Kualitas Udara Indonesia",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+st.set_page_config(page_title="Monitor Kualitas Udara Indonesia", layout="wide")
 
-from utils.theme import load_css, render_theme_toggle  # noqa: E402
-from utils.data import load_all_readings, load_latest_per_city  # noqa: E402
-from components.sidebar import render_sidebar, render_disabled_page_notice  # noqa: E402
-from components.summary_cards import render_summary_cards  # noqa: E402
-from components.map_view import render_map  # noqa: E402
-from components.trend_chart import render_trend_chart  # noqa: E402
-from components.live_conditions import render_live_conditions  # noqa: E402
-from components.forecast_tab import render_forecast_tab  # noqa: E402
-
-import sys
-import os
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
-from config import CITIES  # noqa: E402
+from components.forecast_tab import render_forecast_tab
+from components.map_view import render_map
+from components.sidebar import controls
+from components.summary_cards import render_summary_cards
+from components.trend_chart import heatmap, insight, render_trend_chart, statistics
+from utils.data import ARTIFACTS, POLLUTANTS, history, overview, runs
+from utils.theme import load_css
 
 
-load_css()
-current_page = render_sidebar()
-
-_, col_toggle = st.columns([8, 1])
-with col_toggle:
-    render_theme_toggle()
-
-
-def render_dashboard_page():
-    df = load_all_readings()
-    latest_df = load_latest_per_city()
-
-    st.title("Monitor Kualitas Udara Indonesia")
-
-    if df.empty:
-        st.markdown(
-            '<div class="glass-card empty-state">'
-            '<div class="metric-label">Belum ada data</div>'
-            '<div style="font-size:13px; margin-top:4px;">'
-            'Pastikan data/air_quality.db ada dan sudah diisi src/fetch_data.py '
-            '(jalankan git pull kalau data terbaru ada di GitHub tapi belum di lokal).'
-            '</div></div>',
-            unsafe_allow_html=True,
-        )
+def main():
+    load_css()
+    st.title("Kualitas udara Indonesia")
+    st.caption("Semua kota menggunakan WIB (UTC+7) · Periode dihitung mundur dari observasi terakhir tiap kota.")
+    try:
+        snapshot = overview()
+    except (sqlite3.Error, pd.errors.DatabaseError):
+        st.warning("Observasi udara belum dapat dibaca.")
+        snapshot = pd.DataFrame()
+    cities = {path.stem for path in ARTIFACTS.glob("*.json")}
+    if not snapshot.empty:
+        cities.update(snapshot.city)
+    if not cities:
+        st.info("Belum ada observasi atau artefak prediksi.")
         return
 
-    last_update = df["datetime_wib"].max()
-    st.caption(f"Update terakhir: {last_update.strftime('%Y-%m-%d %H:%M WIB')}")
+    analyst, city, days = controls(sorted(cities))
+    now = time.time()
+    df = pd.DataFrame()
+    if not snapshot.empty:
+        latest = snapshot.groupby("city").tail(1)
+        selected = latest.loc[latest.city == city]
+        if not selected.empty:
+            end = int(selected.timestamp_utc.iloc[0])
+            try:
+                df = history(city, end, days, analyst)
+            except (sqlite3.Error, pd.errors.DatabaseError):
+                st.warning(f"Riwayat observasi {city} belum dapat dibaca.")
+            insight(selected.iloc[0], df, now, days, analyst)
+        render_summary_cards(snapshot, city, now)
+    if snapshot.empty or selected.empty:
+        st.info(f"Belum ada observasi untuk {city}.")
 
-    # --- 7.3 Kartu ringkasan ---
-    render_summary_cards(latest_df, CITIES)
+    labels = ["Peta", "Tren & pola", "Prediksi PM2.5"]
+    if analyst:
+        labels += ["Statistik", "Pipeline"]
+    tabs = st.tabs(labels)
+    with tabs[0]:
+        if snapshot.empty:
+            st.info("Belum ada titik peta.")
+        else:
+            render_map(latest, now)
+            st.caption("Diameter titik 8–28 px untuk PM2.5 0–100 µg/m³. "
+                       "Perbesar peta untuk memisahkan titik yang berdekatan. Arahkan kursor untuk detail.")
+    with tabs[1]:
+        if df.empty:
+            st.info("Riwayat belum tersedia.")
+        else:
+            pollutant = st.selectbox("Polutan untuk tren, pola dan statistik", list(POLLUTANTS),
+                                     format_func=POLLUTANTS.get)
+            if df[pollutant].notna().any():
+                render_trend_chart(df, pollutant, days)
+                heatmap(df, pollutant)
+            else:
+                st.info("Polutan ini belum memiliki sampel.")
+            st.download_button("Unduh CSV", df.to_csv(index=False).encode("utf-8-sig"),
+                               f"{city}-{days}hari.csv", "text/csv")
+    with tabs[2]:
+        render_forecast_tab(city, analyst)
+    if analyst:
+        with tabs[3]:
+            if df.empty or not df[pollutant].notna().any():
+                st.info("Belum ada sampel untuk analisis.")
+            else:
+                statistics(df, pollutant)
+        with tabs[4]:
+            log = runs()
+            if log.empty:
+                st.info("Riwayat pipeline belum tersedia.")
+            else:
+                st.caption("Maksimal 20 eksekusi terakhir · Waktu mengikuti offset asli log pipeline.")
+                st.dataframe(log, hide_index=True, use_container_width=True)
 
-    # --- 7.7 Live Conditions (sparkline), section terpisah ---
-    render_live_conditions(CITIES)
 
-    st.markdown("<div style='height:16px;'></div>", unsafe_allow_html=True)
-
-    # --- 7.4 Peta ---
-    st.markdown('<div class="metric-label" style="margin-bottom:8px;">Peta Sebaran AQI</div>', unsafe_allow_html=True)
-    render_map(latest_df)
-
-    st.markdown("<div style='height:16px;'></div>", unsafe_allow_html=True)
-
-    # --- 7.5 Grafik tren + 7.6 Tab prediksi ---
-    selected_city = st.selectbox("Pilih kota untuk detail tren", list(CITIES.keys()))
-
-    tab_trend, tab_forecast = st.tabs(["Tren Historis", "Prediksi"])
-    with tab_trend:
-        render_trend_chart(df, selected_city)
-    with tab_forecast:
-        render_forecast_tab(selected_city)
-
-    st.markdown(
-        f'<div style="color:var(--text-secondary); font-size:12px; margin-top:16px;">'
-        f'Total {len(df)} baris data | Rentang: '
-        f'{df["datetime_wib"].min().strftime("%Y-%m-%d")} — '
-        f'{df["datetime_wib"].max().strftime("%Y-%m-%d")}</div>',
-        unsafe_allow_html=True,
-    )
-
-
-if current_page == "dashboard":
-    render_dashboard_page()
-else:
-    st.title(current_page.capitalize())
-    render_disabled_page_notice(current_page)
+main()
