@@ -1,72 +1,83 @@
 # Air Quality Monitor
 
-Pipeline: fetch API → SQLite → (nanti) forecasting → dashboard.
+Pipeline Python 3.11 mengambil data polusi dan cuaca untuk 18 kota di Indonesia.
+Daftar kota, koordinat, zona waktu IANA, dan penanda lima kota lama ada di
+[`config/cities.json`](config/cities.json). Semua waktu penyimpanan menggunakan UTC.
 
-## Setup Lokal
+## Menjalankan secara lokal
 
-1. Dapatkan API key gratis dari https://openweathermap.org/api/air-pollution
-   (daftar akun, key aktif biasanya butuh beberapa menit sampai jam).
+Dari root proyek, instal dependensi khusus fetch dan jalankan tes tanpa jaringan.
 
-2. Install dependencies:
-   ```
-   pip install -r requirements.txt
-   ```
+```powershell
+python -m pip install "requests>=2.31.0"
+python -m unittest discover -s tests -p test_pipeline.py -v
+```
 
-3. Set API key sebagai environment variable:
-   ```
-   export OWM_API_KEY="isi_api_key_anda"
-   ```
-   (Windows PowerShell: `$env:OWM_API_KEY="isi_api_key_anda"`)
+Untuk uji fetch ringan, set `OWM_API_KEY` di environment dari
+[OpenWeatherMap Air Pollution](https://openweathermap.org/api/air-pollution).
+Perintah berikut menulis ke `data/air_quality.db`. Tanpa batas kota, fetch memproses 18 kota.
 
-4. Jalankan fetch manual untuk tes:
-   ```
-   cd src
-   python fetch_data.py
-   ```
+```powershell
+python src/fetch_data.py --limit-cities 2
+```
 
-   Kalau berhasil, akan muncul output seperti:
-   ```
-   [OK] Jakarta: AQI=3, PM2.5=35.2
-   [OK] Surabaya: AQI=2, PM2.5=18.1
-   ...
-   Selesai. Berhasil: 5, Gagal: 0
-   ```
+Pada migrasi pertama, pipeline menyalin database lama dengan SQLite Backup API
+ke `data/air_quality.db.<id>.bak`, lalu menambahkan tabel dan view.
+Skema, ID dan timestamp pengukuran udara lama tetap utuh.
 
-5. Cek isi database:
-   ```
-   python database.py
-   ```
+## Alur data
 
-## Setup Cron Job Otomatis (GitHub Actions)
+1. Simpan data OWM ke `air_quality_readings` dan commit transaksi sebelum mengambil cuaca.
+   Kunci uniknya adalah `(city, timestamp_utc)`. AQI mengikuti skala OWM 1–5.
+2. Ambil 24 jam sebelumnya dan jam berjalan dari
+   [Open-Meteo Forecast](https://open-meteo.com/en/docs).
+   Tabel `weather_observations` menyimpan suhu (°C), kelembapan (%), kecepatan
+   angin (m/s), arah angin (°), presipitasi (mm), dan tekanan permukaan (hPa).
+   Kuncinya adalah `(city, timestamp_utc, source)`.
+3. Gunakan view `air_quality_weather` untuk menggabungkan pengukuran dengan
+   cuaca pada awal jam UTC yang sama. Misalnya, 04:13 UTC menggunakan 04:00 UTC.
+   Arsip `historical` diprioritaskan di atas `forecast`. Pengukuran tanpa cuaca
+   tetap muncul dengan kolom cuaca NULL.
+4. Cek status, waktu mulai dan selesai, jumlah insert aktual, serta ringkasan
+   kesalahan di `pipeline_runs`. Timeout atau kegagalan Open-Meteo saat fetch
+   rutin menghasilkan status `partial` bila ada respons OWM yang valid.
 
-1. Push repo ini ke GitHub (harus public repo untuk GitHub Actions gratis
-   tanpa batas ketat; private repo juga dapat jatah gratis tapi terbatas menit/bulan).
+Kedua API dibatasi tiga percobaan untuk HTTP 429. Jika `Retry-After` valid
+(detik atau tanggal HTTP), klien menunggu sesuai header atau berhenti bila
+waktu tersisa tidak cukup. Tanpa header valid, jeda dimulai dari 0,5 detik
+lalu 1 detik, ditambah jitter hingga 0,25 detik.
 
-2. Di GitHub repo → Settings → Secrets and variables → Actions →
-   New repository secret:
-   - Name: `OWM_API_KEY`
-   - Value: API key Anda
+Saat inisialisasi berikutnya, kolom JSON `pipeline_runs.validation_summary`
+ditambahkan tanpa mengubah log lama. Untuk tiap sumber (`air`, `weather`),
+`valid` menghitung baris yang lolos termasuk yang sudah tersimpan, `missing`
+menghitung slot yang tidak terpenuhi, dan `rejected` menghitung baris yang
+ditolak. Satu baris ditolak bisa sekaligus menyebabkan satu slot hilang.
+OWM menerima pengukuran maksimal 24 jam lalu dengan toleransi 5 menit
+ke depan. Cuaca diperiksa terhadap jam UTC yang diminta dan jam OWM.
+Jika timestamp tidak valid, duplikat, atau panjang array berbeda, seluruh
+batch cuaca kota tersebut ditolak. Gap tetap memungkinkan jam valid disimpan.
 
-3. Workflow di `.github/workflows/fetch_daily.yml` akan otomatis jalan
-   tiap 3 jam. Bisa juga trigger manual lewat tab "Actions" di GitHub →
-   pilih workflow → "Run workflow".
+## Backfill cuaca
 
-4. Database (`data/air_quality.db`) akan ter-update dan ter-commit otomatis
-   oleh bot setiap kali fetch berhasil.
+```powershell
+python src/backfill_weather.py
+```
 
-## Catatan Penting
+[Open-Meteo Historical Weather](https://open-meteo.com/en/docs/historical-weather-api)
+tidak membutuhkan API key. Backfill mulai 22 Juli 2026 sampai jam UTC berjalan,
+hanya untuk Jakarta, Surabaya, Bandung, Medan, dan Makassar. Setiap transaksi
+mencakup maksimal 31 hari untuk satu kota. Jalankan ulang untuk melengkapi
+jam arsip yang belum tersedia. Rentang lengkap dilewati. Backfill tidak
+menambahkan data polusi.
 
-- **Jangan forecasting dulu** sebelum data terkumpul minimal 1-2 minggu.
-  Cek jumlah data dengan `python src/database.py`.
-- Skema database punya constraint `UNIQUE(city, timestamp_utc)` — kalau
-  cron job kebetulan jalan dobel di waktu hampir sama, tidak akan
-  menghasilkan duplikat data.
-- Kalau API OpenWeatherMap berubah struktur response di masa depan,
-  cek ulang `fetch_city()` di `fetch_data.py` — parsing-nya bergantung
-  pada struktur JSON spesifik dari API ini.
+## GitHub Actions
 
-## Struktur Selanjutnya (belum dibuat)
+Simpan `OWM_API_KEY` sebagai repository secret. Workflow
+[`fetch_daily.yml`](.github/workflows/fetch_daily.yml) berjalan setiap tiga jam
+(`0 */3 * * *` UTC) atau melalui **Run workflow**. Centang `backfill` untuk
+menjalankan hanya backfill cuaca. Workflow penulis database menggunakan grup
+konkurensi `air-quality-db-writer`.
 
-- `src/clean.py` — cleaning & handle outlier
-- `src/forecast.py` — model Prophet per kota
-- `dashboard/app.py` — Streamlit dashboard
+Workflow memeriksa `PRAGMA quick_check` sebelum commit database. Jika semua
+permintaan OWM gagal, workflow menyimpan log kegagalan terlebih dahulu lalu
+menandai run gagal. Error SQLite menghentikan publikasi.

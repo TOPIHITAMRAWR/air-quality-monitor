@@ -4,7 +4,19 @@ on:
   schedule:
     # Jalan tiap 3 jam. Sintaks cron: menit jam hari bulan hari-minggu (UTC!)
     - cron: "0 */3 * * *"
-  workflow_dispatch: {}   # supaya bisa trigger manual dari tab Actions di GitHub
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: "Hanya isi arsip cuaca lima kota lama"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: air-quality-db-writer
+  cancel-in-progress: false
 
 jobs:
   fetch:
@@ -18,13 +30,37 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - name: Install requests
+        run: python -m pip install "requests>=2.31.0"
 
-      - name: Fetch data
+      - name: Fetch data dan catat pipeline_runs
+        id: ingest
         env:
           OWM_API_KEY: ${{ secrets.OWM_API_KEY }}
-        run: python src/fetch_data.py
+          BACKFILL: ${{ inputs.backfill }}
+        run: |
+          script=src/fetch_data.py
+          if [[ "$BACKFILL" == "true" ]]; then
+            script=src/backfill_weather.py
+          fi
+          # Hanya kode 3 menandakan kegagalan sumber yang sudah tercatat.
+          # Error SQLite atau kode lain langsung menghentikan publikasi.
+          result=0
+          python "$script" || result=$?
+          if [[ "$result" == 3 ]]; then
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+          else
+            exit "$result"
+          fi
+
+      - name: Periksa integritas database
+        run: |
+          python - <<'PY'
+          import sqlite3
+          db = sqlite3.connect("file:data/air_quality.db?mode=ro", uri=True)
+          if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+              raise SystemExit("SQLite quick_check gagal")
+          PY
 
       - name: Commit database jika ada perubahan
         run: |
@@ -33,3 +69,7 @@ jobs:
           git add data/air_quality.db
           git diff --staged --quiet || git commit -m "Auto-fetch: $(date -u +'%Y-%m-%d %H:%M UTC')"
           git push
+
+      - name: Tandai kegagalan total sumber utama setelah log tersimpan
+        if: steps.ingest.outputs.failed == 'true'
+        run: exit 1

@@ -1,0 +1,20 @@
+[
+  {"city":"Jakarta",    "lat":-6.2088,  "lon":106.8456, "island":"Jawa",       "timezone":"Asia/Jakarta",  "legacy":true},
+  {"city":"Surabaya",   "lat":-7.2575,  "lon":112.7521, "island":"Jawa",       "timezone":"Asia/Jakarta",  "legacy":true},
+  {"city":"Bandung",    "lat":-6.9175,  "lon":107.6191, "island":"Jawa",       "timezone":"Asia/Jakarta",  "legacy":true},
+  {"city":"Medan",      "lat":3.5952,   "lon":98.6722,  "island":"Sumatra",    "timezone":"Asia/Jakarta",  "legacy":true},
+  {"city":"Makassar",   "lat":-5.1477,  "lon":119.4327, "island":"Sulawesi",   "timezone":"Asia/Makassar", "legacy":true},
+  {"city":"Semarang",   "lat":-6.9667,  "lon":110.4167, "island":"Jawa",       "timezone":"Asia/Jakarta",  "legacy":false},
+  {"city":"Yogyakarta", "lat":-7.7956,  "lon":110.3695, "island":"Jawa",       "timezone":"Asia/Jakarta",  "legacy":false},
+  {"city":"Padang",     "lat":-0.9471,  "lon":100.4172, "island":"Sumatra",    "timezone":"Asia/Jakarta",  "legacy":false},
+  {"city":"Palembang",  "lat":-2.9761,  "lon":104.7754, "island":"Sumatra",    "timezone":"Asia/Jakarta",  "legacy":false},
+  {"city":"Pekanbaru",  "lat":0.5071,   "lon":101.4478, "island":"Sumatra",    "timezone":"Asia/Jakarta",  "legacy":false},
+  {"city":"Pontianak",  "lat":-0.0263,  "lon":109.3425, "island":"Kalimantan", "timezone":"Asia/Pontianak","legacy":false},
+  {"city":"Banjarmasin","lat":-3.3194,  "lon":114.5908, "island":"Kalimantan", "timezone":"Asia/Makassar", "legacy":false},
+  {"city":"Balikpapan", "lat":-1.2379,  "lon":116.8529, "island":"Kalimantan", "timezone":"Asia/Makassar", "legacy":false},
+  {"city":"Manado",     "lat":1.4748,   "lon":124.8421, "island":"Sulawesi",   "timezone":"Asia/Makassar", "legacy":false},
+  {"city":"Denpasar",   "lat":-8.6500,  "lon":115.2167, "island":"Bali",       "timezone":"Asia/Makassar", "legacy":false},
+  {"city":"Kupang",     "lat":-10.1772, "lon":123.6070, "island":"Timor",      "timezone":"Asia/Makassar", "legacy":false},
+  {"city":"Ambon",      "lat":-3.6954,  "lon":128.1814, "island":"Ambon",      "timezone":"Asia/Jayapura", "legacy":false},
+  {"city":"Jayapura",   "lat":-2.5337,  "lon":140.7181, "island":"Papua",      "timezone":"Asia/Jayapura", "legacy":false}
+]

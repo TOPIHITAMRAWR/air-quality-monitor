@@ -1,4 +1,12 @@
 __pycache__/
 *.pyc
 .env
+.env.*
+!.env.example
+*.tmp
 data/raw/*.json
+venv/
+*.db*.bak
+*.db-journal
+*.db-wal
+*.db-shm
