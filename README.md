@@ -1,5 +1,10 @@
 # Air Quality Monitor
 
+[**Live Dashboard**](https://air-quality-monitor-czt3x28vialbsms89ybgrh.streamlit.app/)
+
+Aplikasi berjalan dari repositori ini dengan data dan artefak prediksi
+yang diperbarui otomatis oleh GitHub Actions.
+
 Dashboard interaktif untuk memantau **enam polutan di 18 kota Indonesia** dan
 melihat prediksi **PM2.5 selama 24 jam** sejak observasi terakhir tiap kota.
 GitHub Actions menjalankan pengambilan data dan pelatihan secara terpisah.
